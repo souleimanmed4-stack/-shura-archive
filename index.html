@@ -468,7 +468,7 @@ footer{
 </div>
 <div id="editorManagement" style="display:none;margin:18px 0;padding:16px;border:1px solid #e3e7eb;border-radius:14px;background:#fbfcfd">
 <h3>👥 إدارة المحررين</h3>
-<p style="color:#667085">من هنا يمكنك إنشاء حسابات للمحررين وتفعيلها أو تعطيلها أو حذفها. المحرر لا يملك صلاحية تغيير كلمة المرور أو رمز دخول الزوار.</p>
+<p style="color:#667085">من هنا يمكنك إنشاء حسابات المحررين وإدارة صلاحياتهم الأربع بصورة مستقلة: إضافة الوثائق، تعديل سجلات الوثائق، إضافة الفعاليات والمبادرات، وتعديلها. جميع الصلاحيات معطّلة افتراضيًا، وتبقى صلاحيات الحذف وإدارة السنوات والإعدادات للمدير وحده.</p>
 <div class="form">
 <input id="editorDisplayName" placeholder="اسم المحرر">
 <input id="editorEmail" type="email" placeholder="البريد الإلكتروني">
@@ -478,7 +478,7 @@ footer{
 <div id="editorAdminStatus" class="status"></div>
 <div id="archiveEditorsList"><div class="empty">جاري تحميل المحررين...</div></div>
 </div>
-<div class="form">
+<div class="form" id="addDocumentForm">
 <input id="archiveNumber" placeholder="رقم الأرشيف — مثال: ARCH-2026-002">
 <select id="docYear"></select>
 <select id="docType"><option>أرشيف سنوي</option><option>تقارير</option><option>قرارات</option><option>مبادرات</option><option>أنشطة وفعاليات</option><option>بيانات</option><option>مالية ومراسلات</option></select>
@@ -490,8 +490,8 @@ footer{
 </div>
 <div id="adminStatus" class="status"></div>
 <hr style="border:0;border-top:1px solid #edf0f3;margin:22px 0">
-<h3>إضافة فعالية أو مبادرة</h3>
-<div class="form">
+<h3 id="addEventHeading">إضافة فعالية أو مبادرة</h3>
+<div class="form" id="addEventForm">
 <input id="eventNumber" placeholder="رقم الفعالية — يولد تلقائيًا" readonly>
 <select id="eventYear" onchange="prepareNextEventNumber()"></select>
 <input id="eventDate" type="date">
@@ -653,6 +653,10 @@ let events=[];
 let archiveYears=[];
 let editingArchiveYearId=null;
 let currentUser=null;
+let currentUserPermissions={};
+const ARCHIVE_PERMISSION_KEYS=["can_add_documents","can_edit_documents","can_add_events","can_edit_events"];
+const ARCHIVE_PERMISSION_LABELS={can_add_documents:"إضافة الوثائق",can_edit_documents:"تعديل سجلات الوثائق",can_add_events:"إضافة الفعاليات والمبادرات",can_edit_events:"تعديل الفعاليات والمبادرات"};
+function hasArchivePermission(key){return currentUserRole==="admin"||(currentUserRole==="editor"&&currentUserPermissions[key]===true);}
 
 async function loadArchiveYears(){
   const {data,error}=await sb.from("archive_years").select("*").eq("is_public",true).order("sequence_number",{ascending:true}).order("year",{ascending:true});
@@ -869,7 +873,7 @@ if(eventList.length){
 }
 if(list.length){
  html+='<div style="padding:14px 0 6px;font-weight:800;font-size:18px">نتائج الوثائق</div>';
- html+=list.map(d=>{const manage=(currentUser&&['admin','editor'].includes(currentUserRole))?`<button class="secondary" type="button" onclick="editDocument('${d.id}')">✏️ تعديل</button>`+(currentUserRole==='admin'?`<button class="danger" type="button" onclick="deleteDocument('${d.id}')">🗑️ حذف</button>`:''):'';return `<div class="doc"><div><div class="doc-title">${escapeHtml(d.title)}</div><div class="doc-meta">${escapeHtml(d.archive_number)} • ${escapeHtml(d.year)} • ${escapeHtml(d.document_type)}${d.document_date?" • "+escapeHtml(d.document_date):""}</div>${d.description?`<div class="doc-meta">${escapeHtml(d.description)}</div>`:""}</div><div style="display:flex;gap:7px;flex-wrap:wrap;justify-content:flex-end"><button onclick="openDocument('${d.id}')">عرض</button>${manage}</div></div>`;}).join("");
+ html+=list.map(d=>{const manage=(currentUser&&hasArchivePermission('can_edit_documents'))?`<button class="secondary" type="button" onclick="editDocument('${d.id}')">✏️ تعديل</button>`:''+(currentUser&&currentUserRole==='admin'?`<button class="danger" type="button" onclick="deleteDocument('${d.id}')">🗑️ حذف</button>`:'');return `<div class="doc"><div><div class="doc-title">${escapeHtml(d.title)}</div><div class="doc-meta">${escapeHtml(d.archive_number)} • ${escapeHtml(d.year)} • ${escapeHtml(d.document_type)}${d.document_date?" • "+escapeHtml(d.document_date):""}</div>${d.description?`<div class="doc-meta">${escapeHtml(d.description)}</div>`:""}</div><div style="display:flex;gap:7px;flex-wrap:wrap;justify-content:flex-end"><button onclick="openDocument('${d.id}')">عرض</button>${manage}</div></div>`;}).join("");
 }
 document.getElementById("docs").innerHTML=html;
 }
@@ -942,10 +946,10 @@ const q=(document.getElementById("eventQ")?.value||"").trim().toLowerCase();
 const list=events.filter(e=>{const text=[e.event_number,e.year,e.title,e.event_type||"",e.committee||"",e.description||"",e.event_date||""].join(" ").toLowerCase();return !q||text.includes(q);});
 document.getElementById("eventCount").textContent=list.length+" فعالية";
 if(!list.length){document.getElementById("events").innerHTML='<div class="empty">لا توجد فعاليات مطابقة.</div>';return;}
-document.getElementById("events").innerHTML=list.map(e=>`<div class="event-card"><div class="event-title">${escapeHtml(e.title)}</div><div class="event-meta"><b>${escapeHtml(e.event_number)}</b> • ${escapeHtml(e.year)}${e.event_date?" • "+escapeHtml(e.event_date):""}${e.event_type?"<br>النوع: "+escapeHtml(e.event_type):""}${e.committee?"<br>اللجنة: "+escapeHtml(e.committee):""}</div><div class="event-actions"><button onclick="goToEvent('${String(e.event_number).replace(/'/g,"\\'")}')">فتح صفحة الفعالية</button><button class="secondary" onclick="copyEventLink('${String(e.event_number).replace(/'/g,"\\'")}')">نسخ الرابط</button>${currentUser&&currentUserRole==='admin'?`<button class="primary" type="button" onclick="editEvent('${e.id}')">✏️ تعديل</button>`:''}</div></div>`).join("");
+document.getElementById("events").innerHTML=list.map(e=>`<div class="event-card"><div class="event-title">${escapeHtml(e.title)}</div><div class="event-meta"><b>${escapeHtml(e.event_number)}</b> • ${escapeHtml(e.year)}${e.event_date?" • "+escapeHtml(e.event_date):""}${e.event_type?"<br>النوع: "+escapeHtml(e.event_type):""}${e.committee?"<br>اللجنة: "+escapeHtml(e.committee):""}</div><div class="event-actions"><button onclick="goToEvent('${String(e.event_number).replace(/'/g,"\\'")}')">فتح صفحة الفعالية</button><button class="secondary" onclick="copyEventLink('${String(e.event_number).replace(/'/g,"\\'")}')">نسخ الرابط</button>${currentUser&&hasArchivePermission('can_edit_events')?`<button class="primary" type="button" onclick="editEvent('${e.id}')">✏️ تعديل</button>`:''}</div></div>`).join("");
 }
 async function editEvent(id){
-if(!currentUser||currentUserRole!=='admin'){alert("تعديل الفعاليات والمبادرات متاح للمدير فقط.");return;}
+if(!currentUser||!hasArchivePermission('can_edit_events')){alert("ليست لديك صلاحية تعديل الفعاليات والمبادرات.");return;}
 const e=events.find(x=>String(x.id)===String(id));
 if(!e)return;
 document.getElementById("editEventId").value=e.id;
@@ -966,7 +970,7 @@ document.getElementById("eventEditModal").style.display="flex";
 }
 function closeEventEdit(){document.getElementById("eventEditModal").style.display="none";}
 async function saveEventEdits(){
-if(!currentUser||currentUserRole!=='admin'){alert("هذه العملية متاحة للمدير فقط.");return;}
+if(!currentUser||!hasArchivePermission('can_edit_events')){alert("ليست لديك صلاحية تعديل الفعاليات والمبادرات.");return;}
 const status=document.getElementById("eventEditStatus");
 const id=document.getElementById("editEventId").value;
 const title=document.getElementById("editEventTitle").value.trim();
@@ -999,10 +1003,10 @@ if(e.report_file_url)html+=`<div style="margin-top:16px"><button class="primary"
 content.innerHTML=html;
 const adminActions=document.getElementById("eventDetailAdminActions");
 if(adminActions){
-  adminActions.innerHTML=(currentUser&&currentUserRole==='admin')
+  adminActions.innerHTML=(currentUser&&hasArchivePermission('can_edit_events'))
     ? `<button type="button" class="primary" onclick="closeEventDetail();editEvent('${String(e.id)}')">✏️ تعديل الفعالية</button>`
     : "";
-  adminActions.style.display=(currentUser&&currentUserRole==='admin')?"inline-flex":"none";
+  adminActions.style.display=(currentUser&&hasArchivePermission('can_edit_events'))?"inline-flex":"none";
 }
 modal.style.display="flex";
 const url=new URL(window.location.href);
@@ -1051,7 +1055,7 @@ window.open(data.publicUrl+(e.source_page?"#page="+encodeURIComponent(e.source_p
 }
 async function addEvent(){
 if(!currentUser){alert("يجب تسجيل الدخول أولاً.");openLogin();return;}
-if(!(await canEditArchive())){alert("ليس لديك صلاحية إضافة الفعاليات.");return;}
+if(!hasArchivePermission('can_add_events')){alert("ليست لديك صلاحية إضافة الفعاليات والمبادرات.");return;}
 const status=document.getElementById("adminEventStatus");status.className="status";status.textContent="جارٍ حفظ الفعالية...";
 const eventNumber=document.getElementById("eventNumber").value.trim(),year=document.getElementById("eventYear").value,date=document.getElementById("eventDate").value||null,type=document.getElementById("eventType").value.trim(),committee=document.getElementById("eventCommittee").value.trim(),title=document.getElementById("eventTitle").value.trim(),description=document.getElementById("eventDescription").value.trim(),file=document.getElementById("eventFile").files[0];
 if(!eventNumber||!title){status.className="status error";status.textContent="أدخل رقم الفعالية والعنوان.";return;}
@@ -1072,7 +1076,7 @@ window.open(data.publicUrl,"_blank");
 
 async function editDocument(id){
 if(!currentUser){openLogin();return;}
-if(!(await canEditArchive())){alert("ليس لديك صلاحية تعديل الوثائق.");return;}
+if(!hasArchivePermission('can_edit_documents')){alert("ليست لديك صلاحية تعديل الوثائق.");return;}
 const d=docs.find(x=>String(x.id)===String(id));
 if(!d)return;
 document.getElementById("editDocumentId").value=d.id;
@@ -1091,7 +1095,7 @@ document.getElementById("documentEditModal").style.display="flex";
 function closeDocumentEdit(){const m=document.getElementById("documentEditModal");if(m)m.style.display="none";}
 async function saveDocumentEdits(){
 if(!currentUser){alert("يجب تسجيل الدخول أولاً.");return;}
-if(!(await canEditArchive())){alert("ليس لديك صلاحية تعديل الوثائق.");return;}
+if(!hasArchivePermission('can_edit_documents')){alert("ليست لديك صلاحية تعديل الوثائق.");return;}
 const id=document.getElementById("editDocumentId").value;
 const d=docs.find(x=>String(x.id)===String(id));
 if(!d)return;
@@ -1167,7 +1171,7 @@ status.textContent="تعذر تسجيل الدخول: "+error.message;
 return;
 }
 const user=data.user;
-const {data:roleData,error:roleError}=await sb.from("archive_users").select("role").eq("user_id",user.id).single();
+const {data:roleData,error:roleError}=await sb.from("archive_users").select("role,is_active,can_add_documents,can_edit_documents,can_add_events,can_edit_events").eq("user_id",user.id).single();
 if(roleError||!roleData||!['admin','editor'].includes(roleData.role)){
 await sb.auth.signOut();
 status.className="status error";
@@ -1177,6 +1181,7 @@ return;
 if(roleData.role==='editor' && roleData.is_active===false){await sb.auth.signOut();status.className="status error";status.textContent="هذا الحساب معطل حالياً.";return;}
 currentUser=user;
 currentUserRole=roleData.role;
+currentUserPermissions=Object.fromEntries(ARCHIVE_PERMISSION_KEYS.map(k=>[k,roleData[k]===true]));
 closeLogin();
 showAdmin();
 if(currentUserRole==='admin'){loadAdminFeedback();loadArchiveEditors();loadVisitorStats();}
@@ -1185,10 +1190,12 @@ if(currentUserRole==='admin'){loadAdminFeedback();loadArchiveEditors();loadVisit
 let currentUserRole=null;
 async function getCurrentUserRole(){
 if(!currentUser)return null;
-const {data,error}=await sb.from("archive_users").select("role,is_active").eq("user_id",currentUser.id).single();
+const {data,error}=await sb.from("archive_users").select("role,is_active,can_add_documents,can_edit_documents,can_add_events,can_edit_events").eq("user_id",currentUser.id).single();
 if(error){console.error(error);return null;}
 if(data?.is_active===false)return null;
-return data?.role||null;
+currentUserRole=data?.role||null;
+currentUserPermissions=Object.fromEntries(ARCHIVE_PERMISSION_KEYS.map(k=>[k,data?.[k]===true]));
+return currentUserRole;
 }
 async function isCurrentUserAdmin(){return (await getCurrentUserRole())==='admin';}
 async function canEditArchive(){const r=await getCurrentUserRole();return r==='admin'||r==='editor';}
@@ -1197,10 +1204,10 @@ async function checkUser(){
 if(!isAdminRoute())return;
 const {data:{user}}=await sb.auth.getUser();
 if(!user)return;
-const {data,error}=await sb.from("archive_users").select("role,is_active").eq("user_id",user.id).single();
+const {data,error}=await sb.from("archive_users").select("role,is_active,can_add_documents,can_edit_documents,can_add_events,can_edit_events").eq("user_id",user.id).single();
 if(!error&&data&&['admin','editor'].includes(data.role)&&data.is_active!==false){
-currentUser=user;currentUserRole=data.role;showAdmin();
-if(currentUserRole==='admin'){loadAdminFeedback();loadArchiveEditors();}
+currentUser=user;currentUserRole=data.role;currentUserPermissions=Object.fromEntries(ARCHIVE_PERMISSION_KEYS.map(k=>[k,data[k]===true]));showAdmin();
+if(currentUserRole==='admin'){loadAdminFeedback();loadArchiveEditors();loadVisitorStats();}
 }
 }
 
@@ -1232,7 +1239,9 @@ function showAdmin(){
 document.getElementById("adminPanel").style.display="block";
 document.getElementById("loginButton").textContent="لجنة الأرشفة — لوحة الإدارة";
 if(currentUser)document.getElementById("adminUser").textContent="مسجل الدخول: "+(currentUser.email||"");
-document.getElementById("roleBadge").textContent=currentUserRole==='admin'?"الصلاحية: مدير — جميع الصلاحيات":"الصلاحية: محرر — إضافة وتعديل فقط";
+document.getElementById("roleBadge").textContent=currentUserRole==='admin'?"الصلاحية: مدير — جميع الصلاحيات":"الصلاحية: محرر — وفق الصلاحيات الممنوحة";
+const addDocAllowed=hasArchivePermission("can_add_documents");const addEventAllowed=hasArchivePermission("can_add_events");
+for(const [id,allowed] of [["addDocumentHeading",addDocAllowed],["addDocumentForm",addDocAllowed],["adminStatus",addDocAllowed],["addEventHeading",addEventAllowed],["addEventForm",addEventAllowed],["adminEventStatus",addEventAllowed]]){const el=document.getElementById(id);if(el)el.style.display=allowed?"":"none";}
 document.getElementById("editorManagement").style.display=currentUserRole==='admin'?"block":"none";
 document.getElementById("yearManagement").style.display=currentUserRole==='admin'?"block":"none";
 document.getElementById("annualReportsAdmin").style.display=currentUserRole==='admin'?"block":"none";
@@ -1249,6 +1258,7 @@ async function logout(){
 await sb.auth.signOut();
 currentUser=null;
 currentUserRole=null;
+currentUserPermissions={};
 document.getElementById("adminPanel").style.display="none";
 document.getElementById("loginButton").textContent="دخول لجنة الأرشفة";
 const emailInput=document.getElementById("email");
@@ -1300,7 +1310,7 @@ loadAdminFeedback();
 
 async function addDocument(){
 if(!currentUser){alert("يجب تسجيل الدخول أولاً.");openLogin();return;}
-if(!(await canEditArchive())){alert("ليس لديك صلاحية إضافة الوثائق.");return;}
+if(!hasArchivePermission('can_add_documents')){alert("ليست لديك صلاحية إضافة الوثائق.");return;}
 const status=document.getElementById("adminStatus");
 status.className="status";status.textContent="جارٍ حفظ الوثيقة...";
 const archiveNumber=document.getElementById("archiveNumber").value.trim();
@@ -1403,6 +1413,7 @@ return;
 if(event==="SIGNED_OUT"){
 currentUser=null;
 currentUserRole=null;
+currentUserPermissions={};
 document.getElementById("adminPanel").style.display="none";
 document.getElementById("loginButton").textContent="دخول لجنة الأرشفة";
 const emailInput=document.getElementById("email");if(emailInput)emailInput.value="";
@@ -1534,9 +1545,17 @@ async function loadArchiveEditors(){
       const name=escapeHtml(x.display_name||'بدون اسم'),email=escapeHtml(x.email||'');
       const state=x.is_active?'<span class="badge">🟢 فعال</span>':'<span class="badge">🔴 معطل</span>';
       const action=x.is_active?`<button class="secondary" type="button" onclick="toggleArchiveEditor('${x.id}',false)">تعطيل</button>`:`<button class="primary" type="button" onclick="toggleArchiveEditor('${x.id}',true)">تفعيل</button>`;
-      return `<div class="feedback-item"><div class="feedback-head"><span class="feedback-name">${name}</span>${state}</div><div class="feedback-date">${email}</div><div class="feedback-actions">${action}<button class="danger" type="button" onclick="deleteArchiveEditor('${x.id}')">🗑️ حذف المحرر</button></div></div>`;
+      const checks=ARCHIVE_PERMISSION_KEYS.map(key=>`<label style="display:flex;align-items:center;gap:8px;padding:7px 0"><input type="checkbox" id="perm_${x.id}_${key}" ${x[key]===true?'checked':''} style="width:auto"> ${ARCHIVE_PERMISSION_LABELS[key]}</label>`).join('');
+      return `<div class="feedback-item"><div class="feedback-head"><span class="feedback-name">${name}</span>${state}</div><div class="feedback-date">${email}</div><div style="margin:12px 0;padding:10px;border:1px solid #e5eaf0;border-radius:9px"><b>الصلاحيات الممنوحة</b>${checks}<button class="primary" type="button" onclick="saveArchiveEditorPermissions('${x.id}')">💾 حفظ الصلاحيات</button></div><div class="feedback-actions">${action}<button class="danger" type="button" onclick="deleteArchiveEditor('${x.id}')">🗑️ حذف المحرر</button></div></div>`;
     }).join('');
   }catch(e){console.error(e);box.innerHTML='<div class="empty">تعذر تحميل المحررين: '+escapeHtml(e.message)+'</div>';}
+}
+async function saveArchiveEditorPermissions(id){
+  if(currentUserRole!=='admin'){alert('هذه العملية متاحة للمدير فقط.');return;}
+  const body={action:'permissions',user_id:id};
+  for(const key of ARCHIVE_PERMISSION_KEYS){const input=document.getElementById('perm_'+id+'_'+key);body[key]=!!input?.checked;}
+  try{await invokeEditorManager(body);alert('تم حفظ صلاحيات المحرر بنجاح.');await loadArchiveEditors();}
+  catch(e){alert('تعذر حفظ الصلاحيات: '+e.message);}
 }
 async function createArchiveEditor(){
   if(currentUserRole!=='admin')return;
