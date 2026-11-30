@@ -827,7 +827,19 @@ async function generateAnnualReport(){
     const generatedAt=new Date().toLocaleString("ar-MR");
     const html=`<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${escapeHtml(title)}</title><style>
       *{box-sizing:border-box}body{font-family:Tahoma,Arial,sans-serif;color:#203442;margin:0;background:#fff;line-height:1.8}.page{max-width:1050px;margin:28px auto;padding:28px}.head{text-align:center;border-bottom:4px solid #b18b4b;padding-bottom:20px;margin-bottom:24px}.head h1{color:#18354a;margin:0;font-size:30px}.head h2{font-size:20px;margin:8px 0;color:#28665e}.muted{color:#64748b;font-size:13px}.summary{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin:22px 0}.metric{border:1px solid #dce7e3;border-radius:12px;padding:16px;text-align:center;background:#f8fbfa}.metric b{display:block;font-size:27px;color:#28665e}.metric span{font-size:13px;color:#64748b}h3{color:#18354a;border-bottom:1px solid #e3e9e7;padding-bottom:8px;margin-top:28px}table{width:100%;border-collapse:collapse;margin:12px 0 24px;font-size:13px}th,td{border:1px solid #dce3e8;padding:9px;text-align:right;vertical-align:top}th{background:#edf3f2;color:#18354a}article{padding:10px 14px;border-right:3px solid #b18b4b;background:#fafcfb;margin:10px 0;break-inside:avoid}article h4{margin:0 0 5px;color:#18354a}article p{margin:5px 0}article small{color:#64748b}.description{background:#fafcfb;border:1px solid #e4ece8;padding:14px;border-radius:10px}.actions{display:flex;justify-content:center;gap:10px;margin:20px 0}.actions button{border:0;border-radius:8px;padding:11px 18px;background:#18354a;color:white;font-weight:bold;cursor:pointer}.foot{border-top:1px solid #ddd;margin-top:35px;padding-top:12px;text-align:center;color:#64748b;font-size:12px}@media(max-width:650px){.page{padding:15px}.summary{grid-template-columns:1fr}.table-wrap{overflow-x:auto}}@media print{.page{max-width:none;margin:0;padding:10mm}.actions{display:none}body{print-color-adjust:exact;-webkit-print-color-adjust:exact}h3,article{break-after:avoid}table{break-inside:auto}tr{break-inside:avoid}}
-      </style></head><body><main class="page"><header class="head"><h1>أرشيف المجلس الشوري</h1><h2>${escapeHtml(title)}</h2><div class="muted">تقرير سنوي توثيقي • السنة: ${escapeHtml(year)}</div></header>
+      
+/* منع التكبير التلقائي عند التركيز على حقول الإدخال في iPhone */
+html {
+  -webkit-text-size-adjust: 100%;
+}
+
+input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="file"]):not([type="submit"]):not([type="button"]):not([type="reset"]):not([type="image"]):not([type="hidden"]),
+select,
+textarea {
+  font-size: 16px !important;
+}
+
+</style></head><body><main class="page"><header class="head"><h1>أرشيف المجلس الشوري</h1><h2>${escapeHtml(title)}</h2><div class="muted">تقرير سنوي توثيقي • السنة: ${escapeHtml(year)}</div></header>
       ${yearInfo?.description?`<section class="description">${escapeHtml(yearInfo.description)}</section>`:""}
       <section class="summary"><div class="metric"><b>${documents.length}</b><span>إجمالي الوثائق</span></div><div class="metric"><b>${activities.length}</b><span>المبادرات والفعاليات</span></div><div class="metric"><b>${yearInfo?.page_count??"—"}</b><span>صفحات الأرشيف المسجلة</span></div></section>
       <h3>أولًا: ملخص الوثائق</h3><p>بلغ عدد الوثائق المسجلة في سنة ${escapeHtml(year)} عدد ${documents.length} وثيقة.</p><table><thead><tr><th>التصنيف</th><th>العدد</th></tr></thead><tbody>${categoryRows||'<tr><td colspan="2">لا توجد تصنيفات مسجلة.</td></tr>'}</tbody></table>
