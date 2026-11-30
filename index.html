@@ -19,8 +19,9 @@ document.getElementById("visitorName").value="";
 status.className="status success";status.textContent="تم إرسال رسالتك بنجاح، شكرًا لتواصلك معنا. ✅";
 }
 
+let archiveWhatsAppNumber="22226626204";
 function openArchiveWhatsApp(){
-const number="22226626204";
+const number=archiveWhatsAppNumber;
 if(!number){alert("سيتم تفعيل التواصل عبر واتساب بعد إضافة رقم واتساب الرسمي للأرشيف.");return;}
 const text=encodeURIComponent("السلام عليكم، أود التواصل بخصوص أرشيف المجلس الشوري.");
 window.open("https://wa.me/"+number+"?text="+text,"_blank");
@@ -428,6 +429,12 @@ footer{
 <div class="admin-bar"><div><h2>لوحة إدارة الأرشيف</h2></div><button class="danger" onclick="logout()">تسجيل الخروج</button></div>
 <div id="adminUser" class="user-info"></div>
 <div id="roleBadge" class="user-info"></div>
+<div id="whatsappSettingsAdmin" style="display:none;margin:18px 0;padding:16px;border:1px solid #dce7e3;border-radius:14px;background:#f8fbfa">
+<h3>📱 إعدادات التواصل مع لجنة الأرشفة</h3>
+<p style="color:#667085;line-height:1.7">غيّر رقم واتساب الذي يستخدمه الزوار عند الضغط على زر «إرسال رسالة عبر واتساب». أدخل الرقم مع مفتاح الدولة، دون علامة + أو مسافات.</p>
+<div class="form"><input id="archiveWhatsAppNumber" type="tel" inputmode="numeric" dir="ltr" placeholder="22226626204"><div class="full"><button class="primary" type="button" onclick="saveArchiveWhatsAppNumber()">💾 حفظ رقم واتساب</button></div></div>
+<div id="whatsappSettingsStatus" class="status"></div>
+</div>
 <div id="annualReportsAdmin" style="display:none;margin:18px 0;padding:16px;border:1px solid #dce7e3;border-radius:14px;background:#f8fbfa">
 <h3>📑 التقارير السنوية</h3>
 <p style="color:#667085">أنشئ تقريرًا مفصلًا لسنة محددة اعتمادًا على الوثائق والمبادرات والفعاليات والإنجازات المسجلة في الأرشيف. يمكنك طباعته أو حفظه بصيغة PDF.</p>
@@ -647,6 +654,28 @@ footer{
 const SUPABASE_URL="https://cemhdfvihcppvyfjxwsi.supabase.co";
 const SUPABASE_KEY="sb_publishable_qS1DWilYVxTmcBUMjdlb2g_-J2Gotoj";
 const sb=window.supabase.createClient(SUPABASE_URL,SUPABASE_KEY);
+
+async function loadArchiveWhatsAppNumber(){
+ const {data,error}=await sb.from("archive_settings").select("whatsapp_number").eq("id",1).maybeSingle();
+ if(error){console.error("WhatsApp setting load error:",error);return;}
+ if(data?.whatsapp_number) archiveWhatsAppNumber=data.whatsapp_number;
+ const input=document.getElementById("archiveWhatsAppNumber");
+ if(input) input.value=archiveWhatsAppNumber;
+}
+
+async function saveArchiveWhatsAppNumber(){
+ if(currentUserRole!=="admin"){alert("هذه الإعدادات متاحة للمدير فقط.");return;}
+ const input=document.getElementById("archiveWhatsAppNumber");
+ const status=document.getElementById("whatsappSettingsStatus");
+ const number=(input?.value||"").replace(/\D/g,"");
+ if(number.length<8||number.length>15){status.className="status error";status.textContent="أدخل رقمًا صحيحًا مع مفتاح الدولة، من 8 إلى 15 رقمًا.";return;}
+ status.className="status";status.textContent="جارٍ حفظ الرقم...";
+ const {error}=await sb.from("archive_settings").update({whatsapp_number:number,updated_at:new Date().toISOString()}).eq("id",1);
+ if(error){console.error(error);status.className="status error";status.textContent="تعذر حفظ الرقم: "+error.message;return;}
+ archiveWhatsAppNumber=number;
+ status.className="status success";status.textContent="تم حفظ رقم واتساب بنجاح. سيستخدمه زر التواصل لدى الزوار الآن.";
+}
+
 
 let docs=[];
 let events=[];
@@ -1243,6 +1272,8 @@ document.getElementById("roleBadge").textContent=currentUserRole==='admin'?"ال
 const addDocAllowed=hasArchivePermission("can_add_documents");const addEventAllowed=hasArchivePermission("can_add_events");
 for(const [id,allowed] of [["addDocumentHeading",addDocAllowed],["addDocumentForm",addDocAllowed],["adminStatus",addDocAllowed],["addEventHeading",addEventAllowed],["addEventForm",addEventAllowed],["adminEventStatus",addEventAllowed]]){const el=document.getElementById(id);if(el)el.style.display=allowed?"":"none";}
 document.getElementById("editorManagement").style.display=currentUserRole==='admin'?"block":"none";
+const whatsappSettings=document.getElementById("whatsappSettingsAdmin");if(whatsappSettings)whatsappSettings.style.display=currentUserRole==='admin'?"block":"none";
+if(currentUserRole==='admin')loadArchiveWhatsAppNumber();
 document.getElementById("yearManagement").style.display=currentUserRole==='admin'?"block":"none";
 document.getElementById("annualReportsAdmin").style.display=currentUserRole==='admin'?"block":"none";
 document.getElementById("auditLogsAdmin").style.display=currentUserRole==='admin'?"block":"none";
@@ -1457,6 +1488,7 @@ async function sendResetEmail(){
 </script>
 <script>
 document.addEventListener('DOMContentLoaded',()=>{
+ loadArchiveWhatsAppNumber();
  const admin=isAdminRoute();
  const loginButton=document.getElementById('loginButton');
  const adminPanel=document.getElementById('adminPanel');
